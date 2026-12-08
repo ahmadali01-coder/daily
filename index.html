@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Мой день</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root{
+    --bg: var(--tg-theme-bg-color, #ffffff);
+    --bg2: var(--tg-theme-secondary-bg-color, #f2f2f7);
+    --text: var(--tg-theme-text-color, #111111);
+    --hint: var(--tg-theme-hint-color, #8e8e93);
+    --accent: var(--tg-theme-button-color, #2a9d8f);
+    --accent-text: var(--tg-theme-button-text-color, #ffffff);
+    --ok: #34c759;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;font:16px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg2);color:var(--text);padding-bottom:84px}
+  header{position:sticky;top:0;z-index:5;background:var(--bg2);padding:12px 16px 8px}
+  .datebar{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .datebar button{border:0;background:var(--bg);color:var(--text);width:40px;height:40px;border-radius:12px;font-size:18px}
+  .datebar .title{text-align:center;flex:1}
+  .datebar .title b{display:block;font-size:18px}
+  .datebar .title small{color:var(--hint)}
+  .progress{height:6px;background:var(--bg);border-radius:3px;margin-top:10px;overflow:hidden}
+  .progress i{display:block;height:100%;background:var(--accent);width:0;transition:width .25s}
+  .ptext{font-size:13px;color:var(--hint);margin-top:4px;text-align:center}
+  main{padding:4px 16px}
+  h3{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--hint);margin:18px 4px 6px;font-weight:600}
+  .card{background:var(--bg);border-radius:14px;overflow:hidden}
+  .row{display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid var(--bg2);min-height:52px}
+  .row:last-child{border-bottom:0}
+  .row .label{flex:1}
+  .row .label small{display:block;color:var(--hint);font-size:13px}
+  .check{width:28px;height:28px;border-radius:50%;border:2px solid var(--hint);display:flex;align-items:center;justify-content:center;flex:none;transition:all .15s}
+  .row.done .check{background:var(--ok);border-color:var(--ok)}
+  .row.done .check::after{content:"✓";color:#fff;font-weight:700}
+  .row.done .label{opacity:.6}
+  .stepper{display:flex;align-items:center;gap:6px}
+  .stepper button{border:0;background:var(--bg2);color:var(--text);width:34px;height:34px;border-radius:10px;font-size:18px}
+  .stepper input{width:56px;text-align:center;border:0;background:transparent;color:var(--text);font-size:17px;font-weight:600}
+  input[type=text],textarea{width:100%;border:0;background:var(--bg2);color:var(--text);border-radius:10px;padding:10px;font:inherit}
+  textarea{min-height:70px;resize:vertical}
+  .stack{display:block}
+  .stack .top{display:flex;align-items:center;gap:12px;margin-bottom:8px}
+  nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--bg);border-top:1px solid var(--bg2);padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
+  nav button{flex:1;border:0;background:none;color:var(--hint);padding:8px 0;font-size:12px;border-radius:10px}
+  nav button span{display:block;font-size:20px}
+  nav button.on{color:var(--accent)}
+  .task .meta{font-size:12px;color:var(--hint)}
+  .tag{display:inline-block;padding:1px 8px;border-radius:8px;background:var(--bg2);margin-right:6px}
+  .late{color:#ff3b30}
+  .add{display:flex;gap:8px;padding:12px 14px;flex-wrap:wrap}
+  .add input,.add select{flex:1;min-width:120px}
+  select{border:0;background:var(--bg2);color:var(--text);border-radius:10px;padding:10px;font:inherit}
+  .btn{border:0;background:var(--accent);color:var(--accent-text);border-radius:10px;padding:10px 16px;font:inherit;font-weight:600}
+  .del{border:0;background:none;color:var(--hint);font-size:18px}
+  .stat{display:flex;justify-content:space-between;padding:12px 14px;border-bottom:1px solid var(--bg2)}
+  .stat:last-child{border-bottom:0}
+  .stat b{font-variant-numeric:tabular-nums}
+  .switch{width:46px;height:28px;border-radius:14px;background:var(--bg2);position:relative;flex:none;transition:background .15s}
+  .switch::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:left .15s}
+  .switch.on{background:var(--accent)}
+  .switch.on::after{left:21px}
+  .hint{color:var(--hint);font-size:13px;padding:8px 4px}
+  .hidden{display:none}
+</style>
+</head>
+<body>
+<header id="hdr">
+  <div class="datebar">
+    <button id="prev" aria-label="Предыдущий день">‹</button>
+    <div class="title" id="todayBtn"><b id="dateTitle"></b><small id="dateSub"></small></div>
+    <button id="next" aria-label="Следующий день">›</button>
+  </div>
+  <div class="progress"><i id="bar"></i></div>
+  <div class="ptext" id="ptext"></div>
+</header>
+
+<main>
+  <section id="v-day"></section>
+  <section id="v-tasks" class="hidden"></section>
+  <section id="v-stats" class="hidden"></section>
+  <section id="v-settings" class="hidden"></section>
+</main>
+
+<nav>
+  <button data-v="day" class="on"><span>☀️</span>День</button>
+  <button data-v="tasks"><span>✅</span>Задачи</button>
+  <button data-v="stats"><span>📈</span>Итоги</button>
+  <button data-v="settings"><span>⚙️</span>Привычки</button>
+</nav>
+
+<script>
+// ---------- Habits ----------
+// type: check — галочка, num — число, focus — главная задача дня
+const HABITS = [
+  {id:"fajr",   group:"Утро",  title:"Фаджр намаз",            type:"check", core:true},
+  {id:"dua",    group:"Утро",  title:"Утренние азкары и дуа",  type:"check"},
+  {id:"warmup", group:"Утро",  title:"Утренняя разминка",      type:"check"},
+  {id:"focus",  group:"Дело",  title:"Главная задача дня",     type:"focus", core:true},
+  {id:"timelog",group:"Дело",  title:"Учёт времени заполнен",  type:"check"},
+  {id:"pages",  group:"Рост",  title:"Страниц книги",          type:"num", step:5},
+  {id:"pushups",group:"Вечер", title:"Отжимания",              type:"num", step:5},
+  {id:"squats", group:"Вечер", title:"Приседания",             type:"num", step:5},
+  {id:"sleep",  group:"Вечер", title:"Отбой до 00:00",         type:"check", core:true},
+];
+
+const DEFAULT_TASKS = [
+  {t:"Начать учёт рабочего времени", p:"Личное", d:"2026-12-09"},
+  {t:"Резюме договорённостей в WhatsApp владельцу WS", p:"WS", d:"2026-12-11"},
+  {t:"Резюме договорённостей директору NURFINANCE", p:"NURFINANCE", d:"2026-12-11"},
+  {t:"Стартовые цифры WS в таблице замеров", p:"WS", d:"2026-12-13"},
+  {t:"Стартовые цифры NURFINANCE в таблице замеров", p:"NURFINANCE", d:"2026-12-13"},
+  {t:"План этапа 1 NURFINANCE: маркетинг и продажи", p:"NURFINANCE", d:"2026-12-15"},
+  {t:"Разбор кейсов и запуск продаж пакета", p:"Продажи", d:"2027-01-08"},
+].map((x,i)=>({id:"t"+i, ...x, done:false}));
+const PROJECTS = ["WS","NURFINANCE","Продажи","Личное"];
+
+// ---------- Storage: Telegram CloudStorage, иначе localStorage ----------
+const tg = window.Telegram && window.Telegram.WebApp;
+const cloud = tg && tg.initData && tg.isVersionAtLeast && tg.isVersionAtLeast("6.9") ? tg.CloudStorage : null;
+const mem = {};
+const store = {
+  getMany(keys){
+    if(cloud) return new Promise(res=>cloud.getItems(keys,(err,vals)=>res(err?{}:(vals||{}))));
+    const out={}; keys.forEach(k=>{ try{ out[k]=localStorage.getItem(k)||""; }catch(e){ out[k]=mem[k]||""; } });
+    return Promise.resolve(out);
+  },
+  set(key,val){
+    if(cloud) return new Promise(res=>cloud.setItem(key,val,()=>res()));
+    try{ localStorage.setItem(key,val); }catch(e){ mem[key]=val; }
+    return Promise.resolve();
+  }
+};
+const parse = (s,def)=>{ try{ return s?JSON.parse(s):def; }catch(e){ return def; } };
+
+// ---------- Dates ----------
+const pad = n=>String(n).padStart(2,"0");
+const iso = d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const addDays = (s,n)=>{ const d=new Date(s+"T12:00:00"); d.setDate(d.getDate()+n); return iso(d); };
+const todayIso = ()=>iso(new Date());
+const human = s=>new Date(s+"T12:00:00").toLocaleDateString("ru-RU",{day:"numeric",month:"long"});
+const weekday = s=>new Date(s+"T12:00:00").toLocaleDateString("ru-RU",{weekday:"long"});
+const dayKey = s=>"d_"+s.replace(/-/g,"_");
+
+// ---------- State ----------
+let cur = todayIso();
+let day = {};
+let tasks = [];
+let settings = {active: HABITS.filter(h=>h.core).map(h=>h.id)};
+let saveTimer = null;
+const haptic = t=>{ try{ tg && tg.HapticFeedback && tg.HapticFeedback.impactOccurred(t||"light"); }catch(e){} };
+const active = ()=>HABITS.filter(h=>settings.active.includes(h.id));
+
+function saveDay(){
+  clearTimeout(saveTimer);
+  const key=dayKey(cur), val=JSON.stringify(day);
+  saveTimer=setTimeout(()=>store.set(key,val),300);
+}
+const saveTasks = ()=>store.set("tasks",JSON.stringify(tasks));
+const saveSettings = ()=>store.set("settings",JSON.stringify(settings));
+
+function isDone(h,d){
+  const v=d[h.id];
+  if(h.type==="check") return !!v;
+  if(h.type==="num") return Number(v)>0;
+  if(h.type==="focus") return !!(v && v.done);
+  return false;
+}
+
+// ---------- Day view ----------
+async function loadDay(){
+  const r = await store.getMany([dayKey(cur)]);
+  day = parse(r[dayKey(cur)],{});
+  renderDay();
+}
+
+function renderHeader(){
+  const t=todayIso();
+  document.getElementById("dateTitle").textContent = cur===t?"Сегодня, "+human(cur):human(cur);
+  document.getElementById("dateSub").textContent = weekday(cur);
+  document.getElementById("next").style.visibility = cur>=t?"hidden":"visible";
+  const a=active(), done=a.filter(h=>isDone(h,day)).length;
+  document.getElementById("bar").style.width = a.length?(done/a.length*100)+"%":"0";
+  document.getElementById("ptext").textContent = `Выполнено ${done} из ${a.length}`;
+}
+
+function renderDay(){
+  renderHeader();
+  const root=document.getElementById("v-day"); root.innerHTML="";
+  const groups=[...new Set(active().map(h=>h.group))];
+  groups.forEach(g=>{
+    const h3=document.createElement("h3"); h3.textContent=g; root.appendChild(h3);
+    const card=document.createElement("div"); card.className="card";
+    active().filter(h=>h.group===g).forEach(h=>card.appendChild(habitRow(h)));
+    root.appendChild(card);
+  });
+  const h3=document.createElement("h3"); h3.textContent="Итог дня"; root.appendChild(h3);
+  const card=document.createElement("div"); card.className="card";
+  const row=document.createElement("div"); row.className="row";
+  const ta=document.createElement("textarea"); ta.placeholder="Что получилось, что нет, что завтра изменить";
+  ta.value=day.note||""; ta.oninput=()=>{ day.note=ta.value; saveDay(); };
+  row.appendChild(ta); card.appendChild(row); root.appendChild(card);
+}
+
+function habitRow(h){
+  const row=document.createElement("div"); row.className="row"+(isDone(h,day)?" done":"");
+  if(h.type==="check"){
+    row.innerHTML=`<div class="check"></div><div class="label"></div>`;
+    row.querySelector(".label").textContent=h.title;
+    row.onclick=()=>{ day[h.id]=!day[h.id]; haptic(); saveDay(); row.classList.toggle("done",!!day[h.id]); renderHeader(); };
+  } else if(h.type==="num"){
+    row.innerHTML=`<div class="label"></div><div class="stepper"><button>−</button><input inputmode="numeric"><button>+</button></div>`;
+    row.querySelector(".label").textContent=h.title;
+    const [minus,plus]=row.querySelectorAll("button"), inp=row.querySelector("input");
+    inp.value=day[h.id]||0;
+    const set=v=>{ v=Math.max(0,Number(v)||0); day[h.id]=v; inp.value=v; saveDay(); row.classList.toggle("done",v>0); renderHeader(); };
+    minus.onclick=()=>{ haptic(); set((day[h.id]||0)-h.step); };
+    plus.onclick=()=>{ haptic(); set((day[h.id]||0)+h.step); };
+    inp.onchange=()=>set(inp.value);
+  } else if(h.type==="focus"){
+    row.classList.add("stack");
+    const v=day.focus||{text:"",done:false};
+    row.innerHTML=`<div class="top"><div class="check"></div><div class="label"><small>Одна задача, которая двигает к цели</small></div></div><input type="text" placeholder="Например: заполнить цифры WS">`;
+    row.querySelector(".label").prepend(document.createTextNode(h.title));
+    const inp=row.querySelector("input"); inp.value=v.text;
+    inp.oninput=()=>{ day.focus={...(day.focus||{done:false}),text:inp.value}; saveDay(); };
+    row.querySelector(".check").onclick=()=>{ const f={...(day.focus||{text:""})}; f.done=!f.done; day.focus=f; haptic(); saveDay(); row.classList.toggle("done",f.done); renderHeader(); };
+  }
+  return row;
+}
+
+// ---------- Tasks ----------
+function renderTasks(){
+  const root=document.getElementById("v-tasks"); root.innerHTML="";
+  const t=todayIso();
+  const open=tasks.filter(x=>!x.done).sort((a,b)=>(a.d||"9")<(b.d||"9")?-1:1);
+  const closed=tasks.filter(x=>x.done);
+  const list=(title,arr)=>{
+    if(!arr.length) return;
+    const h3=document.createElement("h3"); h3.textContent=title; root.appendChild(h3);
+    const card=document.createElement("div"); card.className="card";
+    arr.forEach(x=>{
+      const row=document.createElement("div"); row.className="row task"+(x.done?" done":"");
+      row.innerHTML=`<div class="check"></div><div class="label"><div class="tt"></div><div class="meta"><span class="tag"></span><span class="dd"></span></div></div><button class="del" aria-label="Удалить">×</button>`;
+      row.querySelector(".tt").textContent=x.t;
+      row.querySelector(".tag").textContent=x.p;
+      const dd=row.querySelector(".dd"); dd.textContent=x.d?"до "+human(x.d):"";
+      if(!x.done && x.d && x.d<t) dd.classList.add("late");
+      row.querySelector(".check").onclick=()=>{ x.done=!x.done; haptic(); saveTasks(); renderTasks(); };
+      row.querySelector(".del").onclick=()=>{ tasks=tasks.filter(y=>y!==x); saveTasks(); renderTasks(); };
+      card.appendChild(row);
+    });
+    root.appendChild(card);
+  };
+  list("В работе",open);
+  const h3=document.createElement("h3"); h3.textContent="Новая задача"; root.appendChild(h3);
+  const card=document.createElement("div"); card.className="card";
+  card.innerHTML=`<div class="add"><input type="text" id="nt" placeholder="Что сделать"><select id="np">${PROJECTS.map(p=>`<option>${p}</option>`).join("")}</select><input type="date" id="nd"><button class="btn" id="na">Добавить</button></div>`;
+  root.appendChild(card);
+  document.getElementById("na").onclick=()=>{
+    const tt=document.getElementById("nt").value.trim(); if(!tt) return;
+    tasks.push({id:"t"+Date.now(),t:tt,p:document.getElementById("np").value,d:document.getElementById("nd").value,done:false});
+    saveTasks(); haptic("medium"); renderTasks();
+  };
+  if(open.length>5){ const p=document.createElement("div"); p.className="hint"; p.textContent=`Открытых задач: ${open.length}. Больше пяти — риск расфокуса.`; root.appendChild(p); }
+  list("Сделано",closed);
+}
+
+// ---------- Stats ----------
+async function renderStats(){
+  const root=document.getElementById("v-stats"); root.innerHTML='<div class="hint">Считаю…</div>';
+  const t=todayIso(), days=[]; for(let i=29;i>=0;i--) days.push(addDays(t,-i));
+  const raw=await store.getMany(days.map(dayKey));
+  const data=days.map(d=>parse(raw[dayKey(d)],{}));
+  root.innerHTML="";
+  const h3=document.createElement("h3"); h3.textContent="Последние 30 дней"; root.appendChild(h3);
+  const card=document.createElement("div"); card.className="card";
+  active().forEach(h=>{
+    let val;
+    if(h.type==="num") val=data.reduce((s,d)=>s+(Number(d[h.id])||0),0);
+    else {
+      const n=data.filter(d=>isDone(h,d)).length;
+      let streak=0; for(let i=data.length-1;i>=0;i--){ if(isDone(h,data[i])) streak++; else if(i===data.length-1) continue; else break; }
+      val=`${n} из 30 · серия ${streak}`;
+    }
+    const row=document.createElement("div"); row.className="stat";
+    row.innerHTML="<span></span><b></b>";
+    row.querySelector("span").textContent=h.title; row.querySelector("b").textContent=val;
+    card.appendChild(row);
+  });
+  root.appendChild(card);
+  const p=document.createElement("div"); p.className="hint"; p.textContent="Серия — сколько дней подряд без пропуска. Сегодняшний день не обнуляет серию, пока он не закончился.";
+  root.appendChild(p);
+}
+
+// ---------- Settings ----------
+function renderSettings(){
+  const root=document.getElementById("v-settings"); root.innerHTML="";
+  const h3=document.createElement("h3"); h3.textContent="Что отслеживать"; root.appendChild(h3);
+  const card=document.createElement("div"); card.className="card";
+  HABITS.forEach(h=>{
+    const row=document.createElement("div"); row.className="row";
+    const on=settings.active.includes(h.id);
+    row.innerHTML=`<div class="label"></div><div class="switch${on?" on":""}"></div>`;
+    row.querySelector(".label").textContent=h.title;
+    row.onclick=()=>{
+      settings.active = settings.active.includes(h.id) ? settings.active.filter(x=>x!==h.id) : [...settings.active,h.id];
+      saveSettings(); haptic(); renderSettings();
+    };
+    card.appendChild(row);
+  });
+  root.appendChild(card);
+  const p=document.createElement("div"); p.className="hint";
+  p.textContent="Начни с трёх: Фаджр, главная задача дня и отбой до 00:00. Новую привычку добавляй, когда предыдущие держатся неделю.";
+  root.appendChild(p);
+  const s=document.createElement("div"); s.className="hint";
+  s.textContent = cloud ? "Данные хранятся в облаке Telegram и видны на всех твоих устройствах." : "Открыто вне Telegram: данные сохраняются только в этом браузере.";
+  root.appendChild(s);
+}
+
+// ---------- Navigation ----------
+let view="day";
+function show(v){
+  view=v;
+  document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.v===v));
+  ["day","tasks","stats","settings"].forEach(x=>document.getElementById("v-"+x).classList.toggle("hidden",x!==v));
+  document.getElementById("hdr").classList.toggle("hidden",v!=="day");
+  if(v==="day") renderDay();
+  if(v==="tasks") renderTasks();
+  if(v==="stats") renderStats();
+  if(v==="settings") renderSettings();
+}
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{ haptic(); show(b.dataset.v); });
+document.getElementById("prev").onclick=()=>{ cur=addDays(cur,-1); loadDay(); };
+document.getElementById("next").onclick=()=>{ if(cur<todayIso()){ cur=addDays(cur,1); loadDay(); } };
+document.getElementById("todayBtn").onclick=()=>{ cur=todayIso(); loadDay(); };
+
+// ---------- Start ----------
+(async function init(){
+  if(tg){ try{ tg.ready(); tg.expand(); }catch(e){} }
+  const r=await store.getMany(["tasks","settings"]);
+  tasks=parse(r.tasks,null) || DEFAULT_TASKS;
+  if(!r.tasks) saveTasks();
+  settings=parse(r.settings,settings);
+  await loadDay();
+})();
+</script>
+</body>
+</html>

@@ -65,6 +65,9 @@
   .switch.on::after{left:21px}
   .hint{color:var(--hint);font-size:13px;padding:8px 4px}
   .hidden{display:none}
+  .progress.alt{background:var(--bg2);margin-top:8px}
+  .book b{display:block}
+  .book .meta{font-size:13px;color:var(--hint);margin-top:4px}
 </style>
 </head>
 <body>
@@ -101,7 +104,7 @@ const HABITS = [
   {id:"warmup", group:"Утро",  title:"Утренняя разминка",      type:"check"},
   {id:"focus",  group:"Дело",  title:"Главная задача дня",     type:"focus", core:true},
   {id:"timelog",group:"Дело",  title:"Учёт времени заполнен",  type:"check"},
-  {id:"pages",  group:"Рост",  title:"Страниц книги",          type:"num", step:5},
+  {id:"pages",  group:"Рост",  title:"Страниц книги",          type:"num", step:10},
   {id:"pushups",group:"Вечер", title:"Отжимания",              type:"num", step:5},
   {id:"squats", group:"Вечер", title:"Приседания",             type:"num", step:5},
   {id:"sleep",  group:"Вечер", title:"Отбой до 00:00",         type:"check", core:true},
@@ -117,6 +120,7 @@ const DEFAULT_TASKS = [
   {t:"Разбор кейсов и запуск продаж пакета", p:"Продажи", d:"2027-01-08"},
 ].map((x,i)=>({id:"t"+i, ...x, done:false}));
 const PROJECTS = ["WS","NURFINANCE","Продажи","Личное"];
+const DEFAULT_BOOK = {title:"Думай медленно… решай быстро", total:611, start:"2026-12-09", end:"2026-12-15"};
 
 // ---------- Storage: Telegram CloudStorage, иначе localStorage ----------
 const tg = window.Telegram && window.Telegram.WebApp;
@@ -150,6 +154,8 @@ let cur = todayIso();
 let day = {};
 let tasks = [];
 let settings = {active: HABITS.filter(h=>h.core).map(h=>h.id)};
+let bookBefore = 0, bookEl = null;
+const dayDiff = (a,b)=>Math.round((new Date(b+"T12:00:00")-new Date(a+"T12:00:00"))/86400000);
 let saveTimer = null;
 const haptic = t=>{ try{ tg && tg.HapticFeedback && tg.HapticFeedback.impactOccurred(t||"light"); }catch(e){} };
 const active = ()=>HABITS.filter(h=>settings.active.includes(h.id));
@@ -174,6 +180,13 @@ function isDone(h,d){
 async function loadDay(){
   const r = await store.getMany([dayKey(cur)]);
   day = parse(r[dayKey(cur)],{});
+  bookBefore = 0;
+  const b = settings.book;
+  if(b && cur>b.start){
+    const keys=[]; for(let d=b.start; d<cur && d<=b.end && keys.length<120; d=addDays(d,1)) keys.push(dayKey(d));
+    const rb = await store.getMany(keys);
+    bookBefore = keys.reduce((s,k)=>s+(Number(parse(rb[k],{}).pages)||0),0);
+  }
   renderDay();
 }
 
@@ -194,7 +207,7 @@ function renderDay(){
   groups.forEach(g=>{
     const h3=document.createElement("h3"); h3.textContent=g; root.appendChild(h3);
     const card=document.createElement("div"); card.className="card";
-    active().filter(h=>h.group===g).forEach(h=>card.appendChild(habitRow(h)));
+    active().filter(h=>h.group===g).forEach(h=>{ card.appendChild(habitRow(h)); if(h.id==="pages" && settings.book && cur>=settings.book.start) card.appendChild(bookRow()); });
     root.appendChild(card);
   });
   const h3=document.createElement("h3"); h3.textContent="Итог дня"; root.appendChild(h3);
@@ -216,7 +229,7 @@ function habitRow(h){
     row.querySelector(".label").textContent=h.title;
     const [minus,plus]=row.querySelectorAll("button"), inp=row.querySelector("input");
     inp.value=day[h.id]||0;
-    const set=v=>{ v=Math.max(0,Number(v)||0); day[h.id]=v; inp.value=v; saveDay(); row.classList.toggle("done",v>0); renderHeader(); };
+    const set=v=>{ v=Math.max(0,Number(v)||0); day[h.id]=v; inp.value=v; saveDay(); row.classList.toggle("done",v>0); renderHeader(); if(h.id==="pages") renderBook(); };
     minus.onclick=()=>{ haptic(); set((day[h.id]||0)-h.step); };
     plus.onclick=()=>{ haptic(); set((day[h.id]||0)+h.step); };
     inp.onchange=()=>set(inp.value);
@@ -230,6 +243,30 @@ function habitRow(h){
     row.querySelector(".check").onclick=()=>{ const f={...(day.focus||{text:""})}; f.done=!f.done; day.focus=f; haptic(); saveDay(); row.classList.toggle("done",f.done); renderHeader(); };
   }
   return row;
+}
+
+// ---------- Book ----------
+function bookRow(){
+  bookEl=document.createElement("div"); bookEl.className="row stack book";
+  renderBook();
+  return bookEl;
+}
+function renderBook(){
+  const b=settings.book; if(!b || !bookEl) return;
+  const read=bookBefore+(cur<=b.end?(Number(day.pages)||0):0);
+  const left=Math.max(0,b.total-read);
+  const daysLeft=cur>b.end?0:dayDiff(cur,b.end)+1;
+  const target=daysLeft?Math.ceil(Math.max(0,b.total-bookBefore)/daysLeft):0;
+  let meta;
+  if(left===0) meta="Книга прочитана. Отличная работа!";
+  else if(daysLeft>0) meta="Цель на этот день: "+target+" стр. · дней до финиша: "+daysLeft;
+  else meta="Срок прошёл, осталось "+left+" стр.";
+  bookEl.innerHTML='<div><b></b><div class="meta"></div><div class="meta"></div><div class="progress alt"><i></i></div></div>';
+  bookEl.querySelector("b").textContent="📖 "+b.title;
+  const m=bookEl.querySelectorAll(".meta");
+  m[0].textContent="Прочитано "+Math.min(read,b.total)+" из "+b.total+" стр.";
+  m[1].textContent=meta;
+  bookEl.querySelector("i").style.width=Math.min(100,read/b.total*100)+"%";
 }
 
 // ---------- Tasks ----------
@@ -313,6 +350,21 @@ function renderSettings(){
     card.appendChild(row);
   });
   root.appendChild(card);
+  const bh=document.createElement("h3"); bh.textContent="Книга"; root.appendChild(bh);
+  const bc=document.createElement("div"); bc.className="card";
+  const b=settings.book||{title:"",total:"",start:todayIso(),end:addDays(todayIso(),6)};
+  bc.innerHTML='<div class="add"><input type="text" id="bt" placeholder="Название книги"><input type="number" id="bp" placeholder="Страниц всего" inputmode="numeric"><input type="date" id="bs"><input type="date" id="be"><button class="btn" id="bsave">Сохранить</button></div>';
+  root.appendChild(bc);
+  document.getElementById("bt").value=b.title; document.getElementById("bp").value=b.total;
+  document.getElementById("bs").value=b.start; document.getElementById("be").value=b.end;
+  document.getElementById("bsave").onclick=()=>{
+    const nb={title:document.getElementById("bt").value.trim(), total:Number(document.getElementById("bp").value)||0, start:document.getElementById("bs").value, end:document.getElementById("be").value};
+    if(!nb.title||!nb.total||!nb.start||!nb.end||nb.end<nb.start) return;
+    settings.book=nb; if(!settings.active.includes("pages")) settings.active.push("pages");
+    saveSettings(); haptic("medium"); renderSettings();
+  };
+  const bn=document.createElement("div"); bn.className="hint"; bn.textContent="Даты: начало и финиш чтения. Страницы считаются из привычки «Страниц книги».";
+  root.appendChild(bn);
   const p=document.createElement("div"); p.className="hint";
   p.textContent="Начни с трёх: Фаджр, главная задача дня и отбой до 00:00. Новую привычку добавляй, когда предыдущие держатся неделю.";
   root.appendChild(p);
@@ -345,6 +397,11 @@ document.getElementById("todayBtn").onclick=()=>{ cur=todayIso(); loadDay(); };
   tasks=parse(r.tasks,null) || DEFAULT_TASKS;
   if(!r.tasks) saveTasks();
   settings=parse(r.settings,settings);
+  if(!settings.v || settings.v<2){
+    if(!settings.active.includes("pages")) settings.active.push("pages");
+    if(!settings.book) settings.book=DEFAULT_BOOK;
+    settings.v=2; saveSettings();
+  }
   await loadDay();
 })();
 </script>
